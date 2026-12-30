@@ -1,13 +1,11 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import {
-  Package, Truck, Leaf, AlertTriangle, CheckCircle, Clock,
-  Calendar, MapPin, User, BarChart2, TrendingUp, Download,
-  RefreshCw, Filter, Search, ChevronDown, ChevronUp, MoreHorizontal,
-  Eye, Edit, Trash2, Plus, Minus, X, Loader2, Zap, Sun, Cloud,
-  Droplets, Wind, Thermometer, Sunrise, Sunset, Home, Building,
-  Factory, ShoppingCart, CreditCard, Smartphone, Mail, Phone,
-  Star
+  Package, Truck, Leaf, AlertTriangle, CheckCircle,
+  MapPin, User, BarChart2, TrendingUp,
+  Search, ChevronDown, ChevronUp,
+  Eye, Trash2, Plus, X, Sun, Cloud, Wind,
+  Sunrise, Phone, Star
 } from 'lucide-react';
 
 const batchStatuses = {
@@ -24,7 +22,13 @@ const qualityGrades = {
   economy: { label: 'Ekonomi', color: 'text-earth-600 bg-earth-100', icon: '•' },
 };
 
-const produceCategories = ['Semua', 'Sayur Daun', 'Sayur Buah', 'Sayur Akar', 'Rempah', 'Buah'];
+const produceCategories = [
+  { value: 'Semua', label: 'Semua' },
+  { value: 'Leafy Greens', label: 'Sayur Daun' },
+  { value: 'Fruity Vegetables', label: 'Sayur Buah' },
+  { value: 'Herbs & Spices', label: 'Rempah' },
+  { value: 'Root & Tuber Crops', label: 'Sayur Akar' },
+];
 
 const farmers = [
   { id: 'farmer-1', name: 'Bapak Suryadi', location: 'Lembang, Bandung', specialty: 'Sayur Daun', rating: 4.9, batches: 127, phone: '0812-3456-7890' },
@@ -34,7 +38,7 @@ const farmers = [
   { id: 'farmer-5', name: 'Bapak Hendra', location: 'Cilengkrang, Bandung', specialty: 'Organik', rating: 5.0, batches: 67, phone: '0816-7890-1234' },
 ];
 
-export default function Operations({ activeTab, onTabChange }) {
+export default function Operations() {
   const {
     farmerBatches,
     orders,
@@ -295,7 +299,7 @@ export default function Operations({ activeTab, onTabChange }) {
                 onChange={(e) => setFilterCategory(e.target.value)}
                 className="px-4 py-2 border border-earth-200 rounded-xl text-earth-900 focus:outline-none focus:ring-2 focus:ring-fresh-500 focus:border-transparent transition-all bg-white min-w-[150px]"
               >
-                {produceCategories.map(cat => <option key={cat} value={cat}>{cat}</option>)}
+                {produceCategories.map(cat => <option key={cat.value} value={cat.value}>{cat.label}</option>)}
               </select>
               <select
                 value={filterStatus}
@@ -339,7 +343,6 @@ export default function Operations({ activeTab, onTabChange }) {
                   const FreshnessIcon = freshness.icon;
                   const daysSinceHarvest = getDaysSinceHarvest(batch.harvestDate);
                   const statusConfig = batchStatuses[batch.status];
-                  const StatusIcon = statusConfig.icon;
                   const qualityConfig = qualityGrades[batch.qualityGrade];
                   const isExpanded = expandedBatch === batch.id;
                   const nextStatus = getNextStatus(batch.status);
@@ -379,7 +382,7 @@ export default function Operations({ activeTab, onTabChange }) {
                           </div>
                           <div className="text-right">
                             <p className="font-heading font-bold text-fresh-700">{batch.quantity} {batch.unit}</p>
-                            <p className="text-xs text-earth-500">Rp{formatPrice(batch.pricePerUnit)}/{batch.unit}</p>
+                            <p className="text-xs text-earth-500">{formatPrice(batch.pricePerUnit)}/{batch.unit}</p>
                           </div>
                         </div>
 
@@ -592,7 +595,7 @@ export default function Operations({ activeTab, onTabChange }) {
                         </div>
                         <div>
                           <p className="text-xs text-earth-500">Tersedia</p>
-                          <p className="font-heading text-xl font-bold {need.availableStock >= need.totalNeeded ? 'text-green-600' : 'text-amber-600'}">
+                          <p className={`font-heading text-xl font-bold ${need.availableStock >= need.totalNeeded ? 'text-green-600' : 'text-amber-600'}`}>
                             {need.availableStock} {need.unit || 'pcs'}
                           </p>
                         </div>
@@ -761,7 +764,7 @@ export default function Operations({ activeTab, onTabChange }) {
                         .filter(b => ['harvested', 'sorted', 'packed', 'shipping'].includes(b.status))
                         .sort((a, b) => new Date(a.harvestDate) - new Date(b.harvestDate))
                         .slice(0, 15)
-                        .map((batch, index) => {
+                        .map((batch) => {
                           const freshness = getFreshness(batch.harvestDate);
                           const FreshnessIcon = freshness.icon;
                           const daysSinceHarvest = getDaysSinceHarvest(batch.harvestDate);

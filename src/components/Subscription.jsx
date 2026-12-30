@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
-import { RotateCcw, Calendar, Users, Building2, Home, Utensils, Truck, CreditCard, CheckCircle, AlertCircle, Minus, Plus, X, ArrowRight, Sparkles } from 'lucide-react';
+import { RotateCcw, Calendar, Users, Building2, Home, Utensils, Truck, CreditCard, CheckCircle, ArrowRight, Sparkles, Tag } from 'lucide-react';
 
 const buyerTypes = [
   { id: 'household', label: 'Rumah Tangga', icon: Home, desc: 'Untuk kebutuhan keluarga sehari-hari' },
@@ -16,8 +17,9 @@ const frequencies = [
   { id: 'weekly', label: 'Mingguan', desc: 'Diantar 1x per minggu', priceMultiplier: 0.9 },
 ];
 
-export default function Subscription({ activeTab, onTabChange }) {
-  const { bundles, createSubscription, subscriptions, addToCart } = useApp();
+export default function Subscription() {
+  const navigate = useNavigate();
+  const { bundles, createSubscription, subscriptions } = useApp();
 
   const [buyerType, setBuyerType] = useState('household');
   const [frequency, setFrequency] = useState('weekly');
@@ -34,13 +36,11 @@ export default function Subscription({ activeTab, onTabChange }) {
 
   const weeklyPrice = useMemo(() => {
     if (!selectedBundle) return 0;
-    const basePrice = selectedBundle.price;
-    const multiplier = frequency === 'daily' ? 5 : 1; // 5 working days vs 1 week
-    return basePrice * multiplier;
+    return Math.round(selectedBundle.price * (frequency === 'daily' ? 5 : 0.9));
   }, [selectedBundle, frequency]);
 
   const monthlyPrice = weeklyPrice * 4;
-  const savings = frequency === 'weekly' ? Math.round(weeklyPrice * 0.1) : 0;
+  const savings = frequency === 'weekly' && selectedBundle ? selectedBundle.price - weeklyPrice : 0;
 
   const formatPrice = (price) => {
     return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(price);
@@ -60,24 +60,6 @@ export default function Subscription({ activeTab, onTabChange }) {
 
     setNewSubscription(sub);
     setShowConfirm(true);
-  };
-
-  const getDayLabel = (day) => {
-    const days = {
-      monday: 'Senin', tuesday: 'Selasa', wednesday: 'Rabu',
-      thursday: 'Kamis', friday: 'Jumat', saturday: 'Sabtu'
-    };
-    return days[day] || day;
-  };
-
-  const getTimeLabel = (time) => {
-    const times = { morning: 'Pagi (07:00-10:00)', afternoon: 'Siang (11:00-14:00)', evening: 'Sore (15:00-18:00)' };
-    return times[time] || time;
-  };
-
-  const getPaymentLabel = (method) => {
-    const methods = { cod: 'Bayar di Tempat (COD)', transfer: 'Transfer Bank', ewallet: 'E-Wallet' };
-    return methods[method] || method;
   };
 
   return (
@@ -104,13 +86,13 @@ export default function Subscription({ activeTab, onTabChange }) {
             </p>
             <div className="flex flex-wrap gap-4 animate-slide-in" style={{ animationDelay: '200ms' }}>
               <button
-                onClick={() => onTabChange('bundles')}
+                onClick={() => navigate('/bundles')}
                 className="px-6 py-3 bg-fresh-500/20 text-white border-2 border-white/30 font-semibold rounded-xl hover:bg-fresh-500/30 transition-all backdrop-blur-sm"
               >
                 <ArrowRight className="w-5 h-5 inline-block mr-2" /> Beli Sekali Saja
               </button>
               <button
-                onClick={() => onTabChange('cart')}
+                onClick={() => navigate('/cart')}
                 className="px-6 py-3 bg-white text-fresh-700 font-semibold rounded-xl hover:bg-fresh-50 transition-all shadow-lg"
               >
                 Lihat Keranjang
@@ -341,7 +323,7 @@ export default function Subscription({ activeTab, onTabChange }) {
                     onClick={() => setPaymentMethod(method.id)}
                     role="radio"
                     aria-checked={paymentMethod === method.id}
-                    className={`p-4 rounded-xl border-2 transition-all ${
+                    className={`relative p-4 rounded-xl border-2 transition-all ${
                       paymentMethod === method.id
                         ? 'border-fresh-500 bg-fresh-50'
                         : 'border-earth-200 hover:border-fresh-300 hover:bg-fresh-50/50'
@@ -475,7 +457,7 @@ export default function Subscription({ activeTab, onTabChange }) {
                     ))}
                     {subscriptions.filter(s => s.status === 'Active').length > 3 && (
                       <button
-                        onClick={() => onTabChange('orders')}
+                        onClick={() => navigate('/orders')}
                         className="text-sm text-fresh-600 font-medium hover:underline w-full text-left mt-2"
                       >
                         Lihat semua {subscriptions.filter(s => s.status === 'Active').length} langganan →
@@ -528,7 +510,7 @@ export default function Subscription({ activeTab, onTabChange }) {
 
             <div className="flex gap-3">
               <button
-                onClick={() => { setShowConfirm(false); setNewSubscription(null); onTabChange('orders'); }}
+                onClick={() => { setShowConfirm(false); setNewSubscription(null); navigate('/orders'); }}
                 className="flex-1 py-3 bg-fresh-600 text-white font-semibold rounded-xl hover:bg-fresh-700 transition-colors"
               >
                 Lihat Pesanan

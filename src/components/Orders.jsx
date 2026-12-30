@@ -1,10 +1,11 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import {
-  Package, Truck, CheckCircle, Clock, XCircle, AlertCircle, Star,
-  MessageSquare, RefreshCw, Eye, Download, Share2, Calendar, MapPin,
-  CreditCard, Smartphone, Leaf, Sparkles, ChevronDown, ChevronUp,
-  ThumbsUp, ThumbsDown, Heart, Flag, Mail, Phone, ArrowLeft
+  Package, Truck, CheckCircle, Clock, XCircle, Star,
+  RefreshCw, Calendar, MapPin,
+  CreditCard, Leaf, Sparkles, ChevronDown, ChevronUp,
+  Flag
 } from 'lucide-react';
 
 const statusConfig = {
@@ -16,7 +17,7 @@ const statusConfig = {
   cancelled: { label: 'Dibatalkan', icon: XCircle, color: 'text-red-600 bg-red-100', progress: 0 },
 };
 
-const statusOrder = ['pending', 'confirmed', 'preparing', 'shipping', 'delivered', 'cancelled'];
+const progressFlow = ['pending', 'confirmed', 'preparing', 'shipping', 'delivered'];
 
 const evaluationCriteria = [
   { key: 'freshness', label: 'Kesegaran', icon: Leaf, desc: 'Sayur masih segar, hijau, tidak layu' },
@@ -48,14 +49,17 @@ const deliverySlots = {
 };
 
 const deliveryZones = {
-  near: 'Area Dekat (0-5 km)',
-  default: 'Area Standar (5-15 km)',
-  far: 'Area Jauh (15-30 km)',
+  near: 'Dekat (0-5 km)',
+  default: 'Menengah (5-12 km)',
+  far: 'Jauh (>12 km)',
+  pickup: 'Ambil di Hub FreshBox',
 };
 
-export default function Orders({ activeTab, onTabChange }) {
-  const { orders, addEvaluation, getOrderById } = useApp();
-  const [selectedOrder, setSelectedOrder] = useState(null);
+const HUB_ADDRESS = 'Jl. Pradah Kalikendal, Dukuh Pakis, Surabaya';
+
+export default function Orders() {
+  const navigate = useNavigate();
+  const { orders, submitEvaluation, updateOrderStatus, simulateOrderProgress } = useApp();
   const [showEvaluationModal, setShowEvaluationModal] = useState(false);
   const [evaluatingOrderId, setEvaluatingOrderId] = useState(null);
   const [evaluationForm, setEvaluationForm] = useState({});
@@ -121,11 +125,17 @@ export default function Orders({ activeTab, onTabChange }) {
   };
 
   const handleSubmitEvaluation = () => {
-    if (evaluatingOrderId) {
-      addEvaluation(evaluatingOrderId, evaluationForm);
-      setShowEvaluationModal(false);
-      setEvaluatingOrderId(null);
-    }
+    if (!evaluatingOrderId) return;
+    const ratings = evaluationForm.ratings || {};
+    if (!evaluationCriteria.every((c) => ratings[c.key])) return;
+    submitEvaluation(evaluatingOrderId, {
+      ratings,
+      comment: evaluationForm.comment || '',
+      wouldRecommend: evaluationForm.wouldRecommend !== false,
+      issues: evaluationForm.issues || [],
+    });
+    setShowEvaluationModal(false);
+    setEvaluatingOrderId(null);
   };
 
   const getAverageRating = (ratings) => {
@@ -138,19 +148,13 @@ export default function Orders({ activeTab, onTabChange }) {
     return order.status === 'delivered' && !order.evaluation;
   };
 
-  const getStatusProgress = (status) => {
-    const currentIndex = statusOrder.indexOf(status);
-    if (currentIndex === -1) return 0;
-    return ((currentIndex + 1) / statusOrder.length) * 100;
+  const getNextStatus = (status) => {
+    const currentIndex = progressFlow.indexOf(status);
+    if (currentIndex === -1 || currentIndex >= progressFlow.length - 1) return null;
+    return progressFlow[currentIndex + 1];
   };
 
-  const simulateStatusUpdate = (order) => {
-    // This would be called by admin/operations in real app
-    const currentIndex = statusOrder.indexOf(order.status);
-    if (currentIndex < statusOrder.length - 2 && order.status !== 'cancelled') {
-      // In real app, this is done by operations team
-    }
-  };
+  const allCriteriaRated = evaluationCriteria.every((criterion) => evaluationForm.ratings?.[criterion.key]);
 
   if (orders.length === 0) {
     return (
@@ -163,14 +167,14 @@ export default function Orders({ activeTab, onTabChange }) {
           <p className="text-earth-500 mb-8 max-w-md mx-auto">Mulai belanja sayur segar dan pesananmu akan muncul di sini.</p>
           <div className="flex flex-wrap gap-4 justify-center">
             <button
-              onClick={() => onTabChange('catalog')}
+              onClick={() => navigate('/')}
               className="px-8 py-3 bg-fresh-600 text-white font-semibold rounded-xl hover:bg-fresh-700 transition-colors flex items-center gap-2"
             >
               <Leaf className="w-5 h-5" />
               Beli Sayur Per Item
             </button>
             <button
-              onClick={() => onTabChange('bundles')}
+              onClick={() => navigate('/bundles')}
               className="px-8 py-3 bg-fresh-100 text-fresh-700 font-semibold rounded-xl hover:bg-fresh-200 transition-colors flex items-center gap-2"
             >
               <Sparkles className="w-5 h-5" />
@@ -239,6 +243,7 @@ export default function Orders({ activeTab, onTabChange }) {
               const isExpanded = expandedOrders.has(order.id);
               const hasEvaluation = !!order.evaluation;
               const canEval = canEvaluate(order);
+              const nextStatus = getNextStatus(order.status);
 
               return (
                 <article
@@ -248,58 +253,58 @@ export default function Orders({ activeTab, onTabChange }) {
                   role="listitem"
                 >
                   {/* Order Header */}
-                  <button
-                    onClick={() => toggleExpand(order.id)}
-                    className="w-full p-5 flex items-center justify-between gap-4 text-left"
-                    aria-expanded={isExpanded}
-                    aria-controls={`order-details-${order.id}`}
-                  >
-                    <div className="flex items-center gap-4 flex-1 min-w-0">
-                      <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${config.color.replace('text-', 'bg-').replace('bg-', 'bg-')}`}>
-                        <StatusIcon className="w-6 h-6" style={{ color: config.color.split(' ')[0].replace('text-', '') }} />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-3 flex-wrap">
-                          <span className="font-mono font-bold text-earth-900 text-sm">{order.id}</span>
-                          <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${config.color}`}>
-                            {config.label}
-                          </span>
-                          {order.isSubscription && (
-                            <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-700">
-                              Langganan
+                  <div className="flex items-center gap-2 p-5">
+                    <button
+                      onClick={() => toggleExpand(order.id)}
+                      className="flex flex-1 items-center justify-between gap-4 text-left min-w-0"
+                      aria-expanded={isExpanded}
+                      aria-controls={`order-details-${order.id}`}
+                    >
+                      <div className="flex items-center gap-4 flex-1 min-w-0">
+                        <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${config.color.replace('text-', 'bg-').replace('bg-', 'bg-')}`}>
+                          <StatusIcon className="w-6 h-6" style={{ color: config.color.split(' ')[0].replace('text-', '') }} />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-3 flex-wrap">
+                            <span className="font-mono font-bold text-earth-900 text-sm">{order.id}</span>
+                            <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${config.color}`}>
+                              {config.label}
                             </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-4 mt-1 text-sm text-earth-500 flex-wrap">
-                          <span className="flex items-center gap-1">
-                            <Calendar className="w-4 h-4" />
-                            {formatDate(order.createdAt)}
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <CreditCard className="w-4 h-4" />
-                            {paymentMethods[order.payment?.method] || order.payment?.method}
-                          </span>
-                          <span className="font-heading font-bold text-fresh-700 ml-auto">
-                            {formatPrice(order.total)}
-                          </span>
+                            {order.isSubscription && (
+                              <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-700">
+                                Langganan
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-4 mt-1 text-sm text-earth-500 flex-wrap">
+                            <span className="flex items-center gap-1">
+                              <Calendar className="w-4 h-4" />
+                              {formatDate(order.createdAt)}
+                            </span>
+                            <span className="flex items-center gap-1">
+                              <CreditCard className="w-4 h-4" />
+                              {paymentMethods[order.payment?.method] || order.payment?.method}
+                            </span>
+                            <span className="font-heading font-bold text-fresh-700 ml-auto">
+                              {formatPrice(order.total)}
+                            </span>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {canEval && (
-                        <button
-                          onClick={(e) => { e.stopPropagation(); openEvaluation(order); }}
-                          className="px-3 py-1.5 text-sm font-medium text-fresh-700 bg-fresh-50 rounded-lg hover:bg-fresh-100 transition-colors flex items-center gap-1"
-                        >
-                          <Star className="w-4 h-4" />
-                          Evaluasi
-                        </button>
-                      )}
                       <div className="p-2 text-earth-400 hover:text-earth-600 transition-colors">
                         {isExpanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
                       </div>
-                    </div>
-                  </button>
+                    </button>
+                    {canEval && (
+                      <button
+                        onClick={() => openEvaluation(order)}
+                        className="px-3 py-1.5 text-sm font-medium text-fresh-700 bg-fresh-50 rounded-lg hover:bg-fresh-100 transition-colors flex items-center gap-1 shrink-0"
+                      >
+                        <Star className="w-4 h-4" />
+                        Evaluasi
+                      </button>
+                    )}
+                  </div>
 
                   {/* Expanded Details */}
                   <div
@@ -313,10 +318,11 @@ export default function Orders({ activeTab, onTabChange }) {
                         <div className="relative">
                           <div className="absolute left-6 top-0 bottom-0 w-0.5 bg-earth-200" />
                           <div className="space-y-6">
-                            {statusOrder.map((status, idx) => {
+                            {progressFlow.map((status, idx) => {
                               const stepConfig = statusConfig[status];
                               const StepIcon = stepConfig.icon;
-                              const isCompleted = statusOrder.indexOf(order.status) >= idx;
+                              const currentIndex = progressFlow.indexOf(order.status);
+                              const isCompleted = currentIndex >= idx;
                               const isCurrent = order.status === status;
 
                               return (
@@ -334,7 +340,7 @@ export default function Orders({ activeTab, onTabChange }) {
                                     <p className={`font-medium text-sm ${isCompleted ? 'text-earth-900' : isCurrent ? 'text-fresh-700' : 'text-earth-500'}`}>
                                       {stepConfig.label}
                                     </p>
-                                    {isCurrent && (
+                                    {isCurrent && order.status !== 'delivered' && (
                                       <p className="text-xs text-fresh-600 mt-0.5">Sedang diproses...</p>
                                     )}
                                   </div>
@@ -343,6 +349,22 @@ export default function Orders({ activeTab, onTabChange }) {
                             })}
                           </div>
                         </div>
+                        {order.status === 'cancelled' && (
+                          <p className="mt-4 text-sm font-medium text-red-600">Pesanan ini telah dibatalkan.</p>
+                        )}
+                        {nextStatus && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (nextStatus === 'delivered') simulateOrderProgress(order.id);
+                              else updateOrderStatus(order.id, nextStatus);
+                            }}
+                            className="mt-4 inline-flex items-center gap-2 rounded-xl bg-fresh-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-fresh-700 transition-colors"
+                          >
+                            <RefreshCw className="w-4 h-4" />
+                            Tandai {statusConfig[nextStatus].label}
+                          </button>
+                        )}
                       </div>
 
                       {/* Order Details Grid */}
@@ -356,14 +378,16 @@ export default function Orders({ activeTab, onTabChange }) {
                           <p className="font-medium text-earth-900">{buyerTypes[order.customer?.buyerType] || order.customer?.buyerType}</p>
                         </div>
                         <div className="bg-white rounded-xl p-4 border border-earth-100">
-                          <p className="text-xs text-earth-500 uppercase tracking-wider mb-1">Pengiriman</p>
+                          <p className="text-xs text-earth-500 uppercase tracking-wider mb-1">
+                            {order.delivery?.method === 'pickup' ? 'Pengambilan' : 'Pengiriman'}
+                          </p>
                           <p className="font-medium text-earth-900">
                             {formatDate(order.delivery?.date)} - {deliverySlots[order.delivery?.slot] || order.delivery?.slot}
                           </p>
                         </div>
                         <div className="bg-white rounded-xl p-4 border border-earth-100">
                           <p className="text-xs text-earth-500 uppercase tracking-wider mb-1">Area</p>
-                          <p className="font-medium text-earth-900">{deliveryZones[order.delivery?.zone] || order.delivery?.zone}</p>
+                          <p className="font-medium text-earth-900">{order.delivery?.method === 'pickup' ? deliveryZones.pickup : (deliveryZones[order.delivery?.zone] || order.delivery?.zone)}</p>
                         </div>
                       </div>
 
@@ -404,7 +428,9 @@ export default function Orders({ activeTab, onTabChange }) {
                           <div className="flex justify-between">
                             <dt className="text-earth-600 flex items-center gap-1">
                               <Truck className="w-4 h-4" />
-                              Pengiriman ({deliveryZones[order.delivery?.zone] || order.delivery?.zone})
+                              {order.delivery?.method === 'pickup'
+                                ? 'Ambil di Tempat'
+                                : `Pengiriman (${deliveryZones[order.delivery?.zone] || order.delivery?.zone})`}
                             </dt>
                             <dd className="font-medium text-earth-900">{order.shipping === 0 ? 'GRATIS' : formatPrice(order.shipping)}</dd>
                           </div>
@@ -419,9 +445,16 @@ export default function Orders({ activeTab, onTabChange }) {
                       <div className="bg-white rounded-xl border border-earth-100 p-4 mb-6">
                         <h4 className="font-heading font-semibold text-earth-900 mb-3 flex items-center gap-2">
                           <MapPin className="w-5 h-5 text-fresh-600" />
-                          Alamat Pengiriman
+                          {order.delivery?.method === 'pickup' ? 'Lokasi Pengambilan' : 'Alamat Pengiriman'}
                         </h4>
-                        <address className="text-earth-700 not-italic whitespace-pre-line">{order.delivery?.address}</address>
+                        <address className="text-earth-700 not-italic whitespace-pre-line">
+                          {order.delivery?.method === 'pickup'
+                            ? (order.delivery?.hubAddress || HUB_ADDRESS)
+                            : order.delivery?.address}
+                        </address>
+                        {order.delivery?.method === 'pickup' && (
+                          <p className="mt-2 text-sm text-earth-500">Jam operasional hub: Senin–Sabtu, 06.00–20.00 WIB</p>
+                        )}
                         {order.delivery?.notes && (
                           <p className="mt-2 text-sm text-earth-500 italic">Catatan: {order.delivery.notes}</p>
                         )}
@@ -483,7 +516,7 @@ export default function Orders({ activeTab, onTabChange }) {
                                   <span className="text-red-600">✗ Tidak merekomendasikan</span>
                                 )}
                               </span>
-                              {order.evaluation.issues.length > 0 && (
+                              {order.evaluation.issues?.length > 0 && (
                                 <span className="flex items-center gap-1">
                                   <Flag className="w-4 h-4 text-red-500" />
                                   Masalah: {order.evaluation.issues.join(', ')}
@@ -660,6 +693,9 @@ export default function Orders({ activeTab, onTabChange }) {
               </div>
 
               {/* Submit */}
+              {!allCriteriaRated && (
+                <p className="text-sm text-amber-700">Beri rating untuk semua kriteria sebelum mengirim evaluasi.</p>
+              )}
               <div className="flex gap-4 pt-4 border-t border-earth-200">
                 <button
                   type="button"
@@ -670,7 +706,8 @@ export default function Orders({ activeTab, onTabChange }) {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-3 bg-fresh-600 text-white font-semibold rounded-xl hover:bg-fresh-700 transition-colors flex items-center justify-center gap-2"
+                  disabled={!allCriteriaRated}
+                  className="flex-1 py-3 bg-fresh-600 text-white font-semibold rounded-xl hover:bg-fresh-700 transition-colors flex items-center justify-center gap-2 disabled:bg-earth-300 disabled:cursor-not-allowed"
                 >
                   <Star className="w-5 h-5" />
                   Kirim Evaluasi

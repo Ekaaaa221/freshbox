@@ -87,6 +87,50 @@ const initialBundles = [
 
 const AppContext = createContext(null);
 
+const orderStatusFlow = ['pending', 'confirmed', 'preparing', 'shipping', 'delivered'];
+const legacyOrderStatus = { Processing: 'pending', Packing: 'preparing', 'Out for Delivery': 'shipping', Completed: 'delivered' };
+
+const daysAgo = (days) => {
+  const date = new Date();
+  date.setDate(date.getDate() - days);
+  return date.toISOString().split('T')[0];
+};
+
+const initialFarmerBatches = [
+  { id: 'fb1', produceId: 'p1', produceName: 'Bayam Organik', farmerId: 'farmer-1', farmerName: 'Bapak Suryadi', quantity: 60, unit: 'ikat', status: 'harvested', harvestDate: daysAgo(0), qualityGrade: 'premium', pricePerUnit: 8000, notes: 'Panen pagi, daun masih segar.', createdAt: new Date().toISOString() },
+  { id: 'fb2', produceId: 'p17', produceName: 'Wortel Import', farmerId: 'farmer-1', farmerName: 'Bapak Suryadi', quantity: 45, unit: 'kg', status: 'sorted', harvestDate: daysAgo(0), qualityGrade: 'standard', pricePerUnit: 20000, notes: '', createdAt: new Date().toISOString() },
+  { id: 'fb3', produceId: 'p2', produceName: 'Kangkung Hijau', farmerId: 'farmer-2', farmerName: 'Ibu Marlina', quantity: 40, unit: 'ikat', status: 'packed', harvestDate: daysAgo(1), qualityGrade: 'premium', pricePerUnit: 7000, notes: '', createdAt: new Date().toISOString() },
+  { id: 'fb4', produceId: 'p6', produceName: 'Tomat Merah', farmerId: 'farmer-2', farmerName: 'Ibu Marlina', quantity: 55, unit: 'kg', status: 'harvested', harvestDate: daysAgo(0), qualityGrade: 'standard', pricePerUnit: 22000, notes: '', createdAt: new Date().toISOString() },
+  { id: 'fb5', produceId: 'p18', produceName: 'Kentang', farmerId: 'farmer-3', farmerName: 'Bapak Ahmad', quantity: 80, unit: 'kg', status: 'shipping', harvestDate: daysAgo(1), qualityGrade: 'premium', pricePerUnit: 18000, notes: '', createdAt: new Date().toISOString() },
+  { id: 'fb6', produceId: 'p11', produceName: 'Bawang Merah', farmerId: 'farmer-4', farmerName: 'Kelompok Tani Makmur', quantity: 30, unit: 'kg', status: 'delivered', harvestDate: daysAgo(2), qualityGrade: 'economy', pricePerUnit: 35000, notes: '', createdAt: new Date().toISOString() },
+];
+
+function normalizeOrder(order) {
+  return {
+    ...order,
+    status: legacyOrderStatus[order.status] || order.status || 'pending',
+  };
+}
+
+function loadFarmerBatches() {
+  const stored = localStorage.getItem('freshbox-farmer-batches');
+  if (!stored) return initialFarmerBatches;
+  try {
+    const parsed = JSON.parse(stored);
+    if (
+      Array.isArray(parsed)
+      && parsed.length > 0
+      && parsed.every((batch) => batch && batch.produceName && batch.harvestDate && typeof batch.quantity === 'number')
+    ) {
+      return parsed;
+    }
+    if (Array.isArray(parsed) && parsed.length === 0) return parsed;
+  } catch {
+    // fall through to seed data
+  }
+  return initialFarmerBatches;
+}
+
 export function AppProvider({ children }) {
   const [produce, setProduce] = useState(() => {
     const stored = localStorage.getItem('freshbox-produce');
@@ -106,7 +150,7 @@ export function AppProvider({ children }) {
 
   const [orders, setOrders] = useState(() => {
     const stored = localStorage.getItem('freshbox-orders');
-    return stored ? JSON.parse(stored) : [];
+    return stored ? JSON.parse(stored).map(normalizeOrder) : [];
   });
 
   const [subscriptions, setSubscriptions] = useState(() => {
@@ -119,15 +163,7 @@ export function AppProvider({ children }) {
     return stored ? JSON.parse(stored) : [];
   });
 
-  const [farmerBatches, setFarmerBatches] = useState(() => {
-    const stored = localStorage.getItem('freshbox-farmer-batches');
-    return stored ? JSON.parse(stored) : [
-      { id: 'fb1', farmer: 'Pak Budi - Lembang', produce: ['Bayam', 'Sawi Putih', 'Selada', 'Wortel', 'Kentang'], quantity: '150 kg', status: 'Sorting', receivedAt: '2026-12-14 06:00' },
-      { id: 'fb2', farmer: 'Ibu Sari - Bogor', produce: ['Kangkung', 'Timun', 'Daun Bawang', 'Seledri', 'Ubi Jalar'], quantity: '120 kg', status: 'Ready', receivedAt: '2026-12-14 07:30' },
-      { id: 'fb3', farmer: 'Pak Joko - Brebes', produce: ['Tomat', 'Terung', 'Bawang Merah', 'Bawang Putih', 'Bawang Bombay', 'Cabai'], quantity: '200 kg', status: 'Sorting', receivedAt: '2026-12-14 05:30' },
-      { id: 'fb4', farmer: 'Pak Ahmad - Cipanas', produce: ['Kailan', 'Paprika', 'Labu Siam', 'Jahe', 'Kunyit'], quantity: '80 kg', status: 'Ready', receivedAt: '2026-12-14 08:00' },
-    ];
-  });
+  const [farmerBatches, setFarmerBatches] = useState(loadFarmerBatches);
 
   // Persist to localStorage
   useEffect(() => localStorage.setItem('freshbox-produce', JSON.stringify(produce)), [produce]);
@@ -230,7 +266,7 @@ export function AppProvider({ children }) {
       subtotal,
       shipping,
       total: subtotal + shipping,
-      status: 'Processing',
+      status: 'pending',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       items: orderData.items.map(item => ({
@@ -252,23 +288,22 @@ export function AppProvider({ children }) {
   }, []);
 
   const simulateOrderProgress = useCallback((orderId) => {
-    const statuses = ['Processing', 'Packing', 'Out for Delivery', 'Completed'];
-    const order = orders.find(o => o.id === orderId);
-    if (!order) return;
-
-    const currentIndex = statuses.indexOf(order.status);
-    if (currentIndex < statuses.length - 1) {
-      updateOrderStatus(orderId, statuses[currentIndex + 1]);
-    }
-  }, [orders, updateOrderStatus]);
+    setOrders(prev => prev.map(order => {
+      if (order.id !== orderId) return order;
+      const currentIndex = orderStatusFlow.indexOf(order.status);
+      if (currentIndex === -1 || currentIndex >= orderStatusFlow.length - 1) return order;
+      return { ...order, status: orderStatusFlow[currentIndex + 1], updatedAt: new Date().toISOString() };
+    }));
+  }, []);
 
   // Subscription functions
   const createSubscription = useCallback((subData) => {
     const subId = 'SUB-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).substr(2, 4).toUpperCase();
 
     const bundle = bundles.find(b => b.id === subData.bundleId);
-    const price = bundle ? bundle.price : 0;
     const frequency = subData.frequency; // 'daily' or 'weekly'
+    const multiplier = frequency === 'daily' ? 1 : 0.9;
+    const price = bundle ? Math.round(bundle.price * multiplier) : 0;
 
     const newSub = {
       id: subId,
@@ -293,18 +328,27 @@ export function AppProvider({ children }) {
   }, []);
 
   // Evaluation functions
-  const submitEvaluation = useCallback((evalData) => {
+  const submitEvaluation = useCallback((orderIdOrData, maybeData) => {
+    const isOrderId = typeof orderIdOrData === 'string';
+    const evalData = isOrderId ? (maybeData || {}) : (orderIdOrData || {});
+    const orderId = isOrderId ? orderIdOrData : evalData.orderId;
+    const now = new Date().toISOString();
     const evaluation = {
       id: 'EVAL-' + Date.now().toString(36).toUpperCase(),
       ...evalData,
-      createdAt: new Date().toISOString(),
+      orderId,
+      evaluatedAt: now,
+      createdAt: now,
     };
+
     setEvaluations(prev => [evaluation, ...prev]);
 
-    // Also update order to mark as evaluated
-    if (evalData.orderId) {
+    // Also attach the evaluation to the order
+    if (orderId) {
       setOrders(prev => prev.map(order =>
-        order.id === evalData.orderId ? { ...order, evaluated: true } : order
+        order.id === orderId
+          ? { ...order, evaluation, evaluated: true, updatedAt: now }
+          : order
       ));
     }
     return evaluation;
